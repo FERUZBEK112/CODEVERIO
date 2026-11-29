@@ -180,4 +180,122 @@ class CodeverioTests(unittest.TestCase):
         r=self.client.get('/api/lessons/python-1').json()
         self.assertEqual(r['title']['uz'],'Ro‘yxatlar: yangi izoh');self.assertNotIn('answer',r)
 
+    def test_owner_can_add_change_and_revoke_staff_immediately(self):
+        self.telegram_user(111);main.ADMINS={111}
+        payload={'telegram_id':222,'display_name':'Staff Example','role':'support'}
+        self.assertEqual(self.client.post('/api/admin/staff',json=payload).status_code,200)
+        self.client.cookies.clear();self.telegram_user(222)
+        self.assertEqual(self.client.get('/api/me').json()['staff_role'],'support')
+        self.assertEqual(self.client.get('/api/admin').status_code,200)
+        self.assertEqual(self.client.post('/api/admin/staff',json=payload|{'role':'admin'}).status_code,403)
+        self.assertEqual(self.client.get('/api/admin/users').status_code,403)
+        self.assertEqual(self.client.get('/api/admin/export').status_code,403)
+        self.assertEqual(self.client.get('/api/admin/submissions').status_code,403)
+        self.assertEqual(self.client.get('/api/admin/lessons/python-1').status_code,403)
+        staff_cookie=self.client.cookies.get('cv_session')
+        self.client.cookies.clear();self.telegram_user(111)
+        self.assertEqual(self.client.post('/api/admin/staff',json=payload|{'role':'editor'}).status_code,200)
+        self.client.cookies.clear();self.client.cookies.set('cv_session',staff_cookie)
+        self.assertEqual(self.client.get('/api/admin/lessons/python-1').status_code,200)
+        self.assertEqual(self.client.post('/api/admin/tickets/1',json={'reply':'no'}).status_code,403)
+        self.client.cookies.clear();self.telegram_user(111)
+        self.assertEqual(self.client.delete('/api/admin/staff/222').status_code,200)
+        self.client.cookies.clear();self.client.cookies.set('cv_session',staff_cookie)
+        self.assertEqual(self.client.get('/api/admin').status_code,403)
+        self.assertFalse(self.client.get('/api/me').json()['admin'])
+
+    def test_owner_and_staff_accounts_are_protected(self):
+        owner=self.telegram_user(111);main.ADMINS={111,112}
+        other=main.tg_user({'id':112})
+        for tid in [111,112]:
+            self.assertEqual(self.client.delete('/api/admin/staff/'+str(tid)).status_code,403)
+            self.assertEqual(self.client.post('/api/admin/staff',json={'telegram_id':tid,'role':'admin','display_name':'Example Staff'}).status_code,403)
+        self.assertEqual(self.client.post('/api/admin/users/'+str(other['id']),json={'blocked':True}).status_code,403)
+        for tid in [True,'@mrjvxrv',-1,2**52]:
+            self.assertEqual(self.client.post('/api/admin/staff',json={'telegram_id':tid,'role':'support','display_name':'Example Staff'}).status_code,400)
+        self.assertEqual(self.client.post('/api/admin/staff',json={'telegram_id':222,'role':'owner','display_name':'Example Staff'}).status_code,400)
+        self.client.post('/api/admin/staff',json={'telegram_id':222,'role':'admin','display_name':'Example Staff'})
+        self.client.cookies.clear();self.telegram_user(222)
+        self.assertEqual(self.client.delete('/api/admin/staff/111').status_code,403)
+        self.assertEqual(self.client.post('/api/admin/users/'+str(owner['id']),json={'blocked':True}).status_code,403)
+
+    def test_role_scoped_overview_does_not_leak_student_or_financial_data(self):
+        self.telegram_user(111);main.ADMINS={111}
+        self.client.post('/api/admin/staff',json={'telegram_id':222,'role':'support','display_name':'Support Agent'})
+        self.client.cookies.clear();self.telegram_user(222)
+        d=self.client.get('/api/admin').json()
+        for key in ['users','payments','audit','staff','announcements','submissions']:self.assertEqual(d[key],[],key)
+        self.assertEqual(d['permissions'],['tickets']);self.assertNotIn('stars',d['stats'])
+        self.assertEqual(self.client.get('/api/admin/system').status_code,403)
+        self.assertEqual(self.client.post('/api/admin/refund/charge',json={}).status_code,403)
+
+    def test_staff_assignment_cannot_be_spoofed_by_profile(self):
+        self.register();me=self.client.get('/api/me').json()
+        self.assertEqual(self.client.post('/api/admin/staff',json={'telegram_id':123,'role':'admin','display_name':'Example Staff'}).status_code,403)
+        self.client.patch('/api/me',json={'language':'uz','telegram_id':123,'staff_role':'owner'})
+        self.assertIsNone(self.client.get('/api/me').json()['telegram_id'])
+        self.assertFalse(self.client.get('/api/me').json()['admin'])
+
+    def test_announcements_are_private_drafts_and_require_three_languages(self):
+        self.assertEqual(self.client.get('/api/announcements').status_code,401)
+        self.telegram_user(111);main.ADMINS={111}
+        data={'title':{l:'Academy news' for l in ['uz','ru','en']},'body':{l:'Learning continues.' for l in ['uz','ru','en']},'published':False}
+        aid=self.client.post('/api/admin/announcements',json=data).json()['id']
+        self.assertEqual(self.client.get('/api/announcements').json(),[])
+        invalid=data|{'title':{'uz':'Only one language'},'published':True}
+        self.assertEqual(self.client.put('/api/admin/announcements/'+str(aid),json=invalid).status_code,400)
+        self.assertEqual(self.client.put('/api/admin/announcements/'+str(aid),json=data|{'published':True}).status_code,200)
+        self.client.cookies.clear();self.telegram_user(222)
+        self.assertEqual(self.client.get('/api/announcements').json()[0]['title']['en'],'Academy news')
+        self.assertEqual(self.client.delete('/api/admin/announcements/'+str(aid)).status_code,403)
+        self.client.cookies.clear();self.telegram_user(111)
+        self.assertEqual(self.client.delete('/api/admin/announcements/'+str(aid)).status_code,200)
+        self.assertEqual(self.client.get('/api/announcements').json(),[])
+
+    def test_user_search_pagination_and_progress_exclude_failed_submissions(self):
+        self.telegram_user(111);main.ADMINS={111}
+        with database.db() as c:
+            for i in range(55):c.execute('INSERT INTO users(name,registered) VALUES(?,1)',('Learner '+str(i),))
+            uid=c.execute("SELECT id FROM users WHERE name='Learner 42'").fetchone()[0]
+            c.execute("INSERT INTO progress(user_id,lesson_id,score) VALUES(?,'python-3',0)",(uid,))
+        page=self.client.get('/api/admin/users?page=1').json();self.assertEqual(len(page['items']),50)
+        self.assertEqual(self.client.get('/api/admin/users?page=2').json()['total'],56)
+        found=self.client.get('/api/admin/users?q=Learner%2042').json()['items'];self.assertEqual(len(found),1);self.assertEqual(found[0]['completed'],0)
+        self.assertEqual(self.client.get('/api/admin/users?q=%25').json()['items'],[])
+        detail=self.client.get('/api/admin/users/'+str(uid)).json();self.assertNotIn('password',detail['user'])
+        self.assertEqual(self.client.get('/api/admin').json()['stats']['progress'],0)
+
+    def test_ticket_status_changes_validate_and_audit(self):
+        u=self.telegram_user(111);main.ADMINS={111}
+        with database.db() as c:tid=c.execute("INSERT INTO tickets(user_id,subject,body) VALUES(?,'Help','Question')",(u['id'],)).lastrowid
+        for status in ['closed','open']:
+            self.assertEqual(self.client.patch('/api/admin/tickets/'+str(tid),json={'status':status}).status_code,200)
+        self.assertEqual(self.client.patch('/api/admin/tickets/'+str(tid),json={'status':'invalid'}).status_code,400)
+        self.assertEqual(self.client.post('/api/admin/tickets/999999',json={'reply':'Help reply'}).status_code,404)
+        self.assertTrue(any(a['action']=='ticket_status:closed' for a in self.client.get('/api/admin').json()['audit']))
+
+    def test_mentor_can_review_but_not_edit_content_or_payments(self):
+        self.telegram_user(111);main.ADMINS={111}
+        self.client.post('/api/admin/staff',json={'telegram_id':222,'role':'mentor','display_name':'Mentor Example'})
+        self.client.cookies.clear();self.telegram_user(222)
+        self.assertEqual(self.client.get('/api/admin/submissions').status_code,200)
+        self.assertEqual(self.client.get('/api/admin/lessons/python-1').status_code,403)
+        self.assertEqual(self.client.get('/api/admin/users/1').status_code,403)
+        self.assertEqual(self.client.post('/api/admin/refund/charge',json={}).status_code,403)
+
+    def test_bot_admin_denial_replies_instead_of_silence(self):
+        import asyncio
+        with patch.object(main,'telegram',new_callable=AsyncMock) as send:
+            asyncio.run(bots.handle('test','main',{'message':{'from':{'id':987,'language_code':'uz'},'chat':{'type':'private'},'text':'/admin'}}))
+            self.assertEqual(send.call_args.args[1],'sendMessage')
+            self.assertIn('/id',send.call_args.args[2]['text'])
+
+    def test_bot_photo_failure_falls_back_to_language_buttons(self):
+        import asyncio
+        with patch.object(main,'telegram_file',new_callable=AsyncMock,side_effect=RuntimeError('upload failed')),patch.object(main,'telegram',new_callable=AsyncMock) as send:
+            asyncio.run(bots.greeting('test',987,'main'))
+            self.assertEqual(send.call_args.args[1],'sendMessage')
+            self.assertIn('Choose language',send.call_args.args[2]['text'])
+            self.assertEqual(len(send.call_args.args[2]['reply_markup']['inline_keyboard']),2)
+
 if __name__=='__main__':unittest.main()

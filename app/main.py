@@ -20,7 +20,19 @@ PUBLIC=os.getenv('PUBLIC_APP_URL','').rstrip('/')
 SECURE=os.getenv('COOKIE_SECURE','true').lower()=='true'
 
 def fail(n,msg): raise HTTPException(n,msg)
-def admin(u): return bool(u.get('telegram_id') and u['telegram_id'] in ADMINS)
+PERMISSIONS={
+    'owner':{'staff','users','tickets','payments','refund','content','review','audit','export','announcements','system'},
+    'admin':{'users','tickets','payments','refund','content','review','audit','export','announcements','system'},
+    'editor':{'content'}, 'mentor':{'review'}, 'support':{'tickets'},
+}
+def staff_role(u):
+    tid=u.get('telegram_id')
+    if not tid:return None
+    if tid in ADMINS:return 'owner'
+    with db() as c:r=c.execute('SELECT role FROM staff WHERE telegram_id=?',(tid,)).fetchone()
+    return r[0] if r and r[0] in PERMISSIONS and r[0]!='owner' else None
+def permissions(u):return PERMISSIONS.get(staff_role(u),set())
+def admin(u):return bool(staff_role(u))
 def plan(u):
     with db() as c: rows=c.execute('SELECT plan FROM purchases WHERE user_id=? AND refunded=0',(u['id'],)).fetchall()
     return max([r['plan'] for r in rows]+['free'],key=lambda p:RANK.get(p,0))
@@ -33,9 +45,10 @@ def current(req,registered=True):
     if registered and not u['registered']: fail(403,'registration_required')
     return u
 
-def require_admin(req):
+def require_admin(req,permission=None):
     u=current(req)
-    if not admin(u): fail(403,'admin_only')
+    allowed=permissions(u)
+    if not allowed or (permission and permission not in allowed): fail(403,'admin_only')
     return u
 
 def limit(key,maximum,period=60):
@@ -79,13 +92,16 @@ def get_lesson(lid):
 def access(u,l):
     if l.get('premium') and plan(u)=='free' and not admin(u): fail(403,'plus_required')
 def public_user(u):
-    return {k:u[k] for k in ['id','telegram_id','email','name','birth_year','region','goal','device','experience','language','registered']}|{'admin':admin(u),'plan':plan(u)}
+    return {k:u[k] for k in ['id','telegram_id','email','name','birth_year','region','goal','device','experience','language','registered']}|{'admin':admin(u),'staff_role':staff_role(u),'permissions':sorted(permissions(u)),'plan':plan(u)}
 
 @asynccontextmanager
 async def lifespan(app):
     init()
     from .bots import poll
     tasks=[asyncio.create_task(poll(token,role)) for token,role in [(MAIN,'main'),(SUPPORT,'support')] if token and os.getenv('RUN_BOTS','true')=='true']
+    if os.getenv('RUN_BOTS','true')=='true':
+        from .diagnostics import check_ai_connection
+        tasks.append(asyncio.create_task(check_ai_connection()))
     yield
     for t in tasks:t.cancel()
     await asyncio.gather(*tasks,return_exceptions=True)
@@ -105,7 +121,7 @@ async def security(req,call_next):
 @app.get('/health')
 def health():
     with db() as c:c.execute('SELECT 1')
-    return {'status':'ok','version':'1.0.0','courses':len(COURSES),'lessons':len(LESSONS)}
+    return {'status':'ok','version':'1.1.0','courses':len(COURSES),'lessons':len(LESSONS)}
 @app.get('/api/config')
 def config():return {'brand':'CODEVERIO','director':'Feruzbek Mirazizovich','admin_username':'mrjvxrv','bot_username':os.getenv('BOT_USERNAME',''),'support_username':os.getenv('SUPPORT_BOT_USERNAME',''),'ai_available':bool(os.getenv('OPENAI_API_KEY')),'payments_available':bool(MAIN),'prices':PLANS,'billing':'lifetime','courses':len(COURSES),'lessons':len(LESSONS),'teachers':TEACHERS,'ai_limits':{p:int(os.getenv('AI_LIMIT_'+p.upper(),n)) for p,n in [('free','5'),('plus','15'),('mentor','35'),('center','50')]}}
 @app.post('/api/auth/telegram')
@@ -223,6 +239,17 @@ async def telegram(token,method,payload):
     async with httpx.AsyncClient(timeout=40) as c:
         r=await c.post(f'https://api.telegram.org/bot{token}/{method}',json=payload)
         data=r.json()
+    if not data.get('ok'):
+        code=data.get('error_code')
+        fail(502,{401:'telegram_invalid_token',409:'telegram_poll_conflict',429:'telegram_rate_limit'}.get(code,'telegram_unavailable'))
+    return data['result']
+
+async def telegram_file(token,method,payload,path,field='photo'):
+    if not token:fail(503,'bot_not_configured')
+    async with httpx.AsyncClient(timeout=40) as c:
+        with path.open('rb') as f:
+            response=await c.post(f'https://api.telegram.org/bot{token}/{method}',data=payload,files={field:(path.name,f,'image/jpeg')})
+        data=response.json()
     if not data.get('ok'):fail(502,'telegram_unavailable')
     return data['result']
 @app.post('/api/payments/invoice')
@@ -304,14 +331,14 @@ async def assign(gid:int,req:Request):
         if not c.execute('SELECT 1 FROM groups WHERE id=? AND owner=?',(gid,u['id'])).fetchone():fail(403,'owner_only')
         c.execute('INSERT INTO assignments(group_id,lesson_id,due) VALUES(?,?,?)',(gid,d['lesson_id'],str(d.get('due',''))[:30]))
     return {'ok':True}
-@app.get('/api/admin')
-def overview(req:Request):
-    require_admin(req)
-    with db() as c:return {'users':[dict(r) for r in c.execute('SELECT id,telegram_id,name,email,birth_year,region,registered,blocked,created FROM users ORDER BY id DESC LIMIT 500')],'tickets':[dict(r) for r in c.execute('SELECT t.*,u.name FROM tickets t JOIN users u ON t.user_id=u.id ORDER BY t.id DESC LIMIT 200')],'payments':[dict(r) for r in c.execute('SELECT * FROM purchases ORDER BY created DESC LIMIT 200')],'stats':{t:c.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in ['users','progress','tickets','purchases','chats']},'audit':[dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 50')]}
 @app.post('/api/admin/users/{uid}')
 async def edit_user(uid:int,req:Request):
-    actor=require_admin(req);d=await req.json()
+    actor=require_admin(req,'users');d=await req.json()
     if uid==actor['id']:fail(400,'cannot_block_self')
+    if type(d.get('blocked')) is not bool:fail(400,'invalid_status')
+    with db() as c:target=c.execute('SELECT * FROM users WHERE id=?',(uid,)).fetchone()
+    if not target:fail(404,'user_not_found')
+    if admin(dict(target)):fail(403,'staff_account_protected')
     with db() as c:
         c.execute('UPDATE users SET blocked=? WHERE id=?',(int(bool(d.get('blocked'))),uid))
         c.execute('DELETE FROM sessions WHERE user_id=?',(uid,))
@@ -319,17 +346,18 @@ async def edit_user(uid:int,req:Request):
     return {'ok':True}
 @app.post('/api/admin/tickets/{tid}')
 async def reply_ticket(tid:int,req:Request):
-    actor=require_admin(req);d=await req.json();reply=str(d.get('reply','')).strip()
+    actor=require_admin(req,'tickets');d=await req.json();reply=str(d.get('reply','')).strip()
     if not reply or len(reply)>6000:fail(400,'invalid_reply')
     with db() as c:
+        if not c.execute('SELECT 1 FROM tickets WHERE id=?',(tid,)).fetchone():fail(404,'ticket_not_found')
         c.execute("UPDATE tickets SET reply=?,status='answered' WHERE id=?",(reply,tid))
         c.execute('INSERT INTO audit(actor,action,target) VALUES(?,?,?)',(actor['id'],'ticket_reply',str(tid)))
     return {'ok':True}
 @app.get('/api/admin/lessons/{lid}')
-def edit_lesson_get(lid:str,req:Request):require_admin(req);return get_lesson(lid)
+def edit_lesson_get(lid:str,req:Request):require_admin(req,'content');return get_lesson(lid)
 @app.put('/api/admin/lessons/{lid}')
 async def edit_lesson(lid:str,req:Request):
-    actor=require_admin(req);old=get_lesson(lid);d=await req.json()
+    actor=require_admin(req,'content');old=get_lesson(lid);d=await req.json()
     for lang in ['uz','ru','en']:
         if not all(isinstance(d.get(k,{}).get(lang),str) and d[k][lang].strip() for k in ['title','body','task','question','explanation']):fail(400,'three_languages_required')
         if not isinstance(d.get('options',{}).get(lang),list) or len(d['options'][lang])!=3:fail(400,'three_options_required')
@@ -341,8 +369,10 @@ async def edit_lesson(lid:str,req:Request):
     return {'ok':True}
 @app.get('/api/admin/export')
 def export(req:Request):
-    require_admin(req)
-    with db() as c:return {t:[dict(r) for r in c.execute(f'SELECT * FROM {t}')] for t in ['progress','purchases','tickets','projects','lesson_edits','groups','members','assignments']}
+    actor=require_admin(req,'export')
+    with db() as c:
+        c.execute('INSERT INTO audit(actor,action,target) VALUES(?,?,?)',(actor['id'],'report_export','json'))
+        return {t:[dict(r) for r in c.execute(f'SELECT * FROM {t}')] for t in ['progress','purchases','tickets','projects','lesson_edits','groups','members','assignments','staff','announcements','audit']}
 app.mount('/assets',StaticFiles(directory=BASE/'web'),name='assets')
 @app.get('/')
 def home():return FileResponse(BASE/'web/index.html')
@@ -400,7 +430,7 @@ def project_submission(lid:str,req:Request):
     return dict(r) if r else {}
 @app.post('/api/admin/refund/{charge}')
 async def refund(charge:str,req:Request):
-    actor=require_admin(req)
+    actor=require_admin(req,'refund')
     with db() as c:r=c.execute('SELECT p.*,u.telegram_id FROM purchases p JOIN users u ON p.user_id=u.id WHERE p.charge_id=?',(charge,)).fetchone()
     if not r:fail(404,'payment_not_found')
     if r['refunded']:return {'ok':True}
@@ -412,11 +442,11 @@ async def refund(charge:str,req:Request):
 
 @app.get('/api/admin/submissions')
 def submissions(req:Request):
-    require_admin(req)
+    require_admin(req,'review')
     with db() as c:return [dict(r) for r in c.execute('SELECT s.*,u.name,p.score FROM submissions s JOIN users u ON u.id=s.user_id LEFT JOIN progress p ON p.user_id=s.user_id AND p.lesson_id=s.lesson_id ORDER BY s.created DESC LIMIT 200')]
 @app.post('/api/admin/submissions/{uid}/{lid}')
 async def review_project(uid:int,lid:str,req:Request):
-    actor=require_admin(req);d=await req.json();feedback=str(d.get('feedback','')).strip()
+    actor=require_admin(req,'review');d=await req.json();feedback=str(d.get('feedback','')).strip()
     if len(feedback)<5 or len(feedback)>3000:fail(400,'invalid_reply')
     with db() as c:
         if not c.execute('SELECT 1 FROM submissions WHERE user_id=? AND lesson_id=?',(uid,lid)).fetchone():fail(404,'project_not_found')
@@ -450,3 +480,8 @@ def link_telegram(token,tid):
         if c.execute('SELECT changes()').fetchone()[0]!=1:fail(409,'already_linked')
         c.execute('DELETE FROM telegram_links WHERE user_id=?',(r[0],))
     return True
+
+# Register management routes after core helpers are defined.
+import sys
+from .admin_panel import register_routes
+register_routes(app, sys.modules[__name__])

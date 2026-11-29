@@ -1,4 +1,4 @@
-# CODEVERIO
+# CODEVERIO · 1.1
 
 **Learn. Build. Grow.** — Fera Coder uchun uch tildagi IT akademiya.
 
@@ -15,7 +15,10 @@ Direktor: **Feruzbek Mirazizovich** · Administrator: **@mrjvxrv**
 - Loyihalar portfoliosi, loyiha topshirish va administrator tekshiruvi. Tekshirilmagan loyiha XP bermaydi.
 - OpenAI orqali Ustoz AI, AI Mentor va AI Support. Ustoz ismlari ochiq belgilangan virtual personajlar.
 - Telegram Stars orqali bir martalik tariflar. Faqat tekshirilgan `successful_payment` kirishni ochadi; takroriy update bir xil xaridni ikki marta yozmaydi.
-- Support murojaatlari va javoblar, admin panel, foydalanuvchini bloklash, uch tilda dars tahriri, to‘lovlar, Stars refund, audit va hisobot.
+- Kengaytirilgan admin panel: egasi, administrator, muharrir, mentor va support rollari; raqamli Telegram ID orqali xodim qo‘shish va vakolatni olib tashlash.
+- O‘quvchi qidiruvi/filtr/sahifalash, shaxsiy natijalar, hisobni bloklash, murojaatni yopish/qayta ochish, uch tilda dars tahriri, loyihani tekshirish, to‘lovlar/refund, audit va JSON hisobot.
+- Uch tildagi e’lonlar: qoralama va nashr, o‘quvchi bosh sahifasida yangiliklar.
+- Asosiy va support uchun alohida avatarlar, rasmli `/start`, bot profili va tizim diagnostikasi.
 - O‘quv markazi uchun 1 guruh / 20 o‘quvchi, taklif kodi, topshiriq va natijalar.
 - Sayt hisobini bir martalik, 10 daqiqalik havola orqali Telegramga ulash.
 
@@ -50,6 +53,7 @@ COOKIE_SECURE=false RUN_BOTS=false uvicorn app.main:app --reload --port 8000
 ```bash
 python -m unittest discover -s tests -v
 node --check web/app.js
+node --check web/admin.js
 ```
 
 Production: Dockerfile va railway.json tayyor. **Bitta replica / bitta worker** va `/data` persistent volume shart. Botlar polling orqali ishlaydi. `GET /health` ilova va bazani tekshiradi; bu Telegram yoki AI xizmatiga ulanish tekshiruvi emas.

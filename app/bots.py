@@ -1,8 +1,10 @@
-import asyncio,json,logging,os
+import asyncio,json,logging,os,hashlib,time
+from datetime import datetime,timezone
 from fastapi import HTTPException
 from .db import db
 from . import main as m
 log=logging.getLogger('codeverio.bots')
+STATUS={role:{'state':'not_started','avatar':'not_checked','last_poll':None} for role in ['main','support']}
 TEXT={
 'open':('Akademiyani ochish','Открыть академию','Open academy'),
 'welcome':('CODEVERIO — bilimdan loyihagacha. Darslarga kirish uchun profilni to‘ldiring.','CODEVERIO — от знаний к проекту. Заполните профиль для доступа к урокам.','CODEVERIO — from knowledge to projects. Complete your profile to access lessons.'),
@@ -11,6 +13,7 @@ TEXT={
 'error':('AI hozir javob bera olmadi. /ticket orqali administratorga yozishingiz mumkin.','AI сейчас недоступен. Напишите администратору через /ticket.','AI is unavailable right now. Use /ticket to contact the administrator.'),
 'paid':('To‘lov qabul qilindi. Doimiy tarif ochildi.','Платёж получен. Постоянный доступ открыт.','Payment received. Lifetime access unlocked.'),
 'blocked':('Hisob bloklangan. @mrjvxrv bilan bog‘laning.','Аккаунт заблокирован. Свяжитесь с @mrjvxrv.','Account blocked. Contact @mrjvxrv.'),
+'admin_denied':('Bu hisobga admin roli berilmagan. /id orqali Telegram ID raqamingizni oling va @mrjvxrv bilan bog‘laning.','У этого аккаунта нет роли администратора. Узнайте Telegram ID командой /id и обратитесь к @mrjvxrv.','This account has no admin role. Get your Telegram ID with /id and contact @mrjvxrv.'),
 'terms':('Tariflar bir martalik: Plus 50, AI Mentor 150, Markaz 300 Stars. AI kunlik limit bilan. Xarid — platforma mavjud bo‘lgan davrda shu tarifga kirish. To‘lov yordami: /paysupport.','Разовая оплата: Plus 50, AI Mentor 150, Центр 300 Stars. Дневные лимиты AI. Доступ действует в течение работы платформы. Помощь: /paysupport.','One-time: Plus 50, AI Mentor 150, Center 300 Stars. AI has daily quotas. Access lasts for the operating lifetime of the platform. Payment help: /paysupport.'),
 }
 def tr(k,lang):return TEXT[k][['uz','ru','en'].index(lang if lang in ['uz','ru','en'] else 'en')]
@@ -21,6 +24,44 @@ async def send(token,chat,text,markup=None):
 def keyboard(lang,role):
     if not m.PUBLIC:return None
     return {'inline_keyboard':[[{'text':tr('open',lang),'web_app':{'url':m.PUBLIC+('/support?bot=support' if role=='support' else '/')}}]]}
+
+async def greeting(token,tid,role):
+    caption='CODEVERIO'+(' SUPPORT' if role=='support' else '')+'\n\nChoose language\nTilni tanlang · Выберите язык'
+    markup={'inline_keyboard':[[{'text':'🇺🇿 O‘zbekcha','callback_data':'lang:uz'}],[{'text':'🇷🇺 Русский','callback_data':'lang:ru'},{'text':'🇬🇧 English','callback_data':'lang:en'}]]}
+    with db() as c:cached=c.execute('SELECT value FROM settings WHERE key=?',('greeting_photo:v1:'+role,)).fetchone()
+    try:
+        payload={'chat_id':tid,'caption':caption,'reply_markup':markup}
+        if cached:await m.telegram(token,'sendPhoto',payload|{'photo':cached[0]})
+        else:
+            result=await m.telegram_file(token,'sendPhoto',{'chat_id':str(tid),'caption':caption,'reply_markup':json.dumps(markup)},m.BASE/'web/brand'/('avatar-'+role+'.jpg'))
+            if result.get('photo'):
+                with db() as c:c.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',('greeting_photo:v1:'+role,result['photo'][-1]['file_id']))
+    except Exception:
+        with db() as c:c.execute('DELETE FROM settings WHERE key=?',('greeting_photo:v1:'+role,))
+        await send(token,tid,caption,markup)
+
+async def setup(token,role):
+    identity=await m.telegram(token,'getMe',{})
+    STATUS[role].update(state='connected',username=identity.get('username'),bot_id=identity['id'])
+    webhook=await m.telegram(token,'getWebhookInfo',{})
+    if webhook.get('url'):await m.telegram(token,'deleteWebhook',{'drop_pending_updates':False})
+    await m.telegram(token,'setMyCommands',{'commands':[{'command':'start','description':'Choose language / Start'},{'command':'language','description':'Change language'},{'command':'id','description':'Your Telegram ID'},{'command':'admin','description':'Admin panel (staff only)'},{'command':'paysupport','description':'Payment support'},{'command':'terms','description':'Purchase terms'},{'command':'ticket','description':'Contact administrator'}]})
+    if m.PUBLIC:await m.telegram(token,'setChatMenuButton',{'menu_button':{'type':'web_app','text':'CODEVERIO','web_app':{'url':m.PUBLIC+('/support?bot=support' if role=='support' else '/')}}})
+    path=m.BASE/'web/brand'/('avatar-'+role+'.jpg')
+    version='v1.1:'+str(identity['id'])+':'+hashlib.sha256(path.read_bytes()).hexdigest()
+    with db() as c:installed=c.execute('SELECT value FROM settings WHERE key=?',('branding:'+role,)).fetchone()
+    if not installed or installed[0]!=version:
+        await m.telegram(token,'setMyName',{'name':'CODEVERIO'+(' Support' if role=='support' else '')})
+        for lang in ['', 'uz','ru']:
+            idx={'':2,'uz':0,'ru':1}[lang]
+            short=(['IT ta’limi: 20 yo‘nalish, amaliy darslar va AI ustoz. UZ · RU · EN.','IT-обучение: 20 направлений, практика и AI-наставник. UZ · RU · EN.','Learn IT: 20 paths, hands-on lessons and an AI tutor. UZ · RU · EN.'] if role=='main' else ['CODEVERIO AI yordamchisi. Savollar, hisob va to‘lov bo‘yicha yordam.','AI-помощник CODEVERIO. Вопросы, аккаунт и помощь с оплатой.','CODEVERIO AI support. Learning, account and payment help.'])[idx]
+            description=(['CODEVERIO — bilimdan loyihagacha.\n\n20 IT yo‘nalishi, 60 bepul boshlang‘ich dars, mashqlar va AI ustoz. Tilni tanlang, profil yarating va o‘rganishni boshlang.\n\nDirektor: Feruzbek Mirazizovich\nYordam: @mrjvxrv','CODEVERIO — от знаний к проекту.\n\n20 IT-направлений, 60 бесплатных вводных уроков, практика и AI-наставник. Выберите язык и заполните профиль.\n\nДиректор: Feruzbek Mirazizovich\nПоддержка: @mrjvxrv','CODEVERIO — from knowledge to projects.\n\n20 IT paths, 60 free introductory lessons, practice and AI tutoring. Choose your language and complete your profile to start.\n\nDirector: Feruzbek Mirazizovich\nSupport: @mrjvxrv'][idx] if role=='main' else tr('support',lang or 'en')+'\n\n/start · /ticket · /paysupport')
+            await m.telegram(token,'setMyShortDescription',{'short_description':short,'language_code':lang})
+            await m.telegram(token,'setMyDescription',{'description':description,'language_code':lang})
+        await m.telegram_file(token,'setMyProfilePhoto',{'photo':json.dumps({'type':'static','photo':'attach://avatar'})},path,field='avatar')
+        with db() as c:c.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',('branding:'+role,version))
+    STATUS[role]['avatar']='installed'
+    log.warning('Bot ready: %s @%s; avatar installed',role,identity.get('username',''))
 def validate_order(oid,tid,amount,currency):
     with db() as c:
         r=c.execute('SELECT o.*,u.telegram_id,u.registered,u.blocked FROM orders o JOIN users u ON o.user_id=u.id WHERE o.id=?',(oid,)).fetchone()
@@ -65,7 +106,7 @@ async def handle(token,role,update):
         if fulfill(msg['successful_payment'],tid):await send(token,tid,tr('paid',lang),keyboard(lang,role))
         return
     if text.startswith('/start') or text.startswith('/language'):
-        await send(token,tid,'Welcome to CODEVERIO.\nChoose language / Tilni tanlang / Выберите язык',{'inline_keyboard':[[{'text':'O‘zbekcha','callback_data':'lang:uz'},{'text':'Русский','callback_data':'lang:ru'},{'text':'English','callback_data':'lang:en'}]]});return
+        await greeting(token,tid,role);return
     if text.startswith('/id'):
         await send(token,tid,f'Telegram ID: {tid}');return
     if u['blocked']:
@@ -77,7 +118,10 @@ async def handle(token,role,update):
         with db() as c:c.execute('INSERT INTO tickets(user_id,subject,body) VALUES(?,?,?)',(u['id'],'Telegram support',text[8:6000]))
         await send(token,tid,tr('saved',lang),keyboard(lang,role));return
     if text.startswith('/admin'):
-        if m.admin(u):await send(token,tid,'CODEVERIO Admin',keyboard(lang,role))
+        if m.admin(u):
+            markup={'inline_keyboard':[[{'text':'CODEVERIO Admin','web_app':{'url':m.PUBLIC+('/support?bot=support' if role=='support' else '/')+'#admin'}}]]} if m.PUBLIC else None
+            await send(token,tid,'CODEVERIO Admin · '+m.staff_role(u),markup)
+        else:await send(token,tid,tr('admin_denied',lang))
         return
     if role=='support' and text:
         try:answer=await m.ai_answer(u,'support',text)
@@ -87,13 +131,16 @@ async def handle(token,role,update):
 async def poll(token,role):
     with db() as c:r=c.execute('SELECT value FROM settings WHERE key=?',('offset:'+role,)).fetchone()
     offset=int(r[0]) if r else 0
-    try:
-        await m.telegram(token,'setMyCommands',{'commands':[{'command':'start','description':'Choose language / Start'},{'command':'language','description':'Change language'},{'command':'id','description':'Your Telegram ID'},{'command':'paysupport','description':'Payment support'},{'command':'terms','description':'Purchase terms'},{'command':'ticket','description':'Contact administrator'}]})
-        if m.PUBLIC:await m.telegram(token,'setChatMenuButton',{'menu_button':{'type':'web_app','text':'CODEVERIO','web_app':{'url':m.PUBLIC+('/support?bot=support' if role=='support' else '/')}}})
-    except Exception:log.warning('Bot setup pending: %s',role)
+    setup_done=False;next_setup=0
     while True:
         try:
+            if not setup_done and time.monotonic()>=next_setup:
+                try:await setup(token,role);setup_done=True
+                except Exception:
+                    STATUS[role]['avatar']='pending';next_setup=time.monotonic()+300
+                    log.warning('Bot branding setup pending: %s',role)
             updates=await m.telegram(token,'getUpdates',{'offset':offset,'timeout':25,'allowed_updates':['message','callback_query','pre_checkout_query']})
+            STATUS[role].update(state='polling',last_poll=datetime.now(timezone.utc).isoformat())
             for update in updates:
                 try:await handle(token,role,update)
                 except Exception:
@@ -103,6 +150,8 @@ async def poll(token,role):
                 offset=update['update_id']+1
                 with db() as c:c.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',('offset:'+role,str(offset)))
         except asyncio.CancelledError:raise
-        except Exception:
-            log.warning('Bot connection retry: %s',role)
+        except Exception as exc:
+            detail=exc.detail if isinstance(exc,HTTPException) else 'connection_error'
+            STATUS[role]['state']=detail
+            log.warning('Bot connection retry: %s (%s)',role,detail)
             await asyncio.sleep(5)

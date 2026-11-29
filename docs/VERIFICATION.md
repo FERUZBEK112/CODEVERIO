@@ -1,10 +1,10 @@
-# Verification — 1.0.0
+# Verification — 1.1.0
 
 ## Automated
 
 `python -m unittest discover -s tests -v`
 
-26 integration/security tests cover:
+36 integration/security tests cover:
 
 - Required registration, login/logout, password checks and private lesson gating.
 - Signed Telegram initData and numeric-ID administrator access.
@@ -19,13 +19,20 @@
 - Trilingual curriculum consistency for all 80 units.
 - Administrator lesson edits without exposing quiz answers to learners.
 
-`node --check web/app.js` validates browser JavaScript syntax.
+`node --check web/app.js` and `node --check web/admin.js` validates browser JavaScript syntax.
+
+- Staff grant, change, immediate revocation, owner protection and blocked-account safeguards.
+- Role-scoped API access and absence of unrelated student/financial data for support and mentor roles.
+- Draft/published multilingual announcements, numeric-ID validation, search pagination, literal search and completed-only statistics.
+- Ticket close/reopen auditing, explicit denied `/admin` reply and image-upload fallback.
 
 ## Browser checks
 
 Registration through all profile steps; course open; Python quiz and feedback; UZ/RU/EN switching; saved note retained across language switch; independent project submission form; JavaScript output (1 then 2); infinite loop stopped at the two-second limit. Synthetic development account only.
 
-## Requires owner's configuration
+1.1 browser checks: owner dashboard, add support staff, three-language announcement creation and student visibility, reply and close ticket, system status, UZ/RU/EN admin switch. Tested against an isolated local fixture database; no production learner records or permissions were changed.
+
+## Live verification boundary
 
 Live Telegram authentication/polling, both bot tokens, admin identity, actual OpenAI response and actual Stars payment/refund cannot be certified without those credentials and a test transaction. Backend payment and AI tests use controlled inputs/mocks. Do not claim live payment or AI verification from a passing `/health` check.
 

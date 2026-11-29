@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS notes(user_id INTEGER REFERENCES users(id),lesson_id 
 CREATE TABLE IF NOT EXISTS drafts(user_id INTEGER REFERENCES users(id),lesson_id TEXT,code TEXT,PRIMARY KEY(user_id,lesson_id));
 CREATE TABLE IF NOT EXISTS submissions(user_id INTEGER REFERENCES users(id),lesson_id TEXT,description TEXT,url TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,lesson_id));
 CREATE TABLE IF NOT EXISTS ratelimits(key TEXT PRIMARY KEY,window INTEGER,count INTEGER);
+CREATE TABLE IF NOT EXISTS staff(telegram_id INTEGER PRIMARY KEY,role TEXT NOT NULL,display_name TEXT NOT NULL,created_by INTEGER REFERENCES users(id),created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS announcements(id INTEGER PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL,published INTEGER DEFAULT 0,author INTEGER REFERENCES users(id),created TEXT DEFAULT CURRENT_TIMESTAMP,updated TEXT DEFAULT CURRENT_TIMESTAMP);
 ''')
 
         if 'experience' not in {r[1] for r in c.execute('PRAGMA table_info(users)')}:
