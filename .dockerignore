@@ -1,0 +1,9 @@
+.git
+.github
+data
+.env
+.env.*
+__pycache__
+**/__pycache__
+node_modules
+.openai

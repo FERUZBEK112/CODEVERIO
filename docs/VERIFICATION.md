@@ -1,0 +1,34 @@
+# Verification — 1.0.0
+
+## Automated
+
+`python -m unittest discover -s tests -v`
+
+26 integration/security tests cover:
+
+- Required registration, login/logout, password checks and private lesson gating.
+- Signed Telegram initData and numeric-ID administrator access.
+- Answer privacy, correct/incorrect answers, boolean rejection, XP idempotency.
+- Free projects versus paid advanced modules.
+- Stars identity, amount/currency matching and duplicate successful-payment processing.
+- Cross-user note/ticket isolation; persistent bookmarks and code drafts.
+- Project submission, administrator feedback, XP only after approval, resubmission reset.
+- One-time Telegram account linking and prevention of replacing registered identities.
+- AI-unconfigured response, API request without profile name/birth year (mock provider).
+- Group isolation and cross-origin mutation rejection.
+- Trilingual curriculum consistency for all 80 units.
+- Administrator lesson edits without exposing quiz answers to learners.
+
+`node --check web/app.js` validates browser JavaScript syntax.
+
+## Browser checks
+
+Registration through all profile steps; course open; Python quiz and feedback; UZ/RU/EN switching; saved note retained across language switch; independent project submission form; JavaScript output (1 then 2); infinite loop stopped at the two-second limit. Synthetic development account only.
+
+## Requires owner's configuration
+
+Live Telegram authentication/polling, both bot tokens, admin identity, actual OpenAI response and actual Stars payment/refund cannot be certified without those credentials and a test transaction. Backend payment and AI tests use controlled inputs/mocks. Do not claim live payment or AI verification from a passing `/health` check.
+
+## Scope
+
+20 introductory tracks, 60 free learning units (including practice/project tasks), 20 additional paid lessons. This is a starting curriculum, not a complete professional degree or a promise to replace every offline course. Server-side arbitrary code execution and video courses are not included. No load/stress test or independent security audit has been performed.

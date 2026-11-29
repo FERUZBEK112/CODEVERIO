@@ -1,0 +1,8 @@
+{
+  "name": "codeverio",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "test": "python -m unittest discover -s tests -v"
+  }
+}
