@@ -298,4 +298,17 @@ class CodeverioTests(unittest.TestCase):
             self.assertIn('Choose language',send.call_args.args[2]['text'])
             self.assertEqual(len(send.call_args.args[2]['reply_markup']['inline_keyboard']),2)
 
+    def test_ai_diagnostic_distinguishes_quota_from_request_rate(self):
+        import asyncio
+        from unittest.mock import Mock
+        from app.diagnostics import check_ai_connection
+        for code,expected in [('insufficient_quota','quota_exhausted'),('rate_limit_exceeded','request_rate_limit'),('credit_balance_exhausted','credit_balance_exhausted'),('project_spend_limit_exceeded','project_spend_limit_exceeded')]:
+            response=Mock(status_code=429);response.json.return_value={'error':{'code':code,'message':'Must never log provider error text'}}
+            fake=AsyncMock();fake.post.return_value=response
+            with patch.dict(os.environ,{'OPENAI_API_KEY':'test-key'}),patch('app.diagnostics.httpx.AsyncClient') as factory:
+                factory.return_value.__aenter__.return_value=fake
+                result=asyncio.run(check_ai_connection())
+            self.assertEqual(result['state'],expected)
+            self.assertNotIn('test-key',json.dumps(result))
+
 if __name__=='__main__':unittest.main()

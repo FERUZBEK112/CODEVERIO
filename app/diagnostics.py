@@ -19,7 +19,15 @@ async def check_ai_connection():
                 output=response.json().get('output',[])
                 state='ready' if any(part.get('text') for item in output for part in item.get('content',[]) if part.get('type')=='output_text') else 'empty_response'
             elif response.status_code==401:state='invalid_key'
-            elif response.status_code==429:state='quota_or_rate_limit'
+            elif response.status_code==429:
+                error=response.json().get('error',{});code=error.get('code')
+                states={'insufficient_quota':'quota_exhausted','billing_hard_limit_reached':'quota_exhausted',
+                        'credit_balance_exhausted':'credit_balance_exhausted',
+                        'organization_usage_limit_exceeded':'organization_usage_limit_exceeded',
+                        'organization_spend_limit_exceeded':'organization_spend_limit_exceeded',
+                        'project_spend_limit_exceeded':'project_spend_limit_exceeded',
+                        'rate_limit_exceeded':'request_rate_limit'}
+                state=states.get(code,'quota_exhausted' if error.get('type')=='insufficient_quota' else 'quota_or_rate_limit')
             elif response.status_code in [400,403,404]:state='model_or_access_error'
             else:state='provider_unavailable'
         except Exception:state='connection_error'

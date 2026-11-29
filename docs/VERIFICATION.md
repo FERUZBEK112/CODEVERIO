@@ -4,7 +4,7 @@
 
 `python -m unittest discover -s tests -v`
 
-36 integration/security tests cover:
+37 integration/security tests cover:
 
 - Required registration, login/logout, password checks and private lesson gating.
 - Signed Telegram initData and numeric-ID administrator access.
@@ -21,6 +21,7 @@
 
 `node --check web/app.js` and `node --check web/admin.js` validates browser JavaScript syntax.
 
+- AI diagnostic classification separates exhausted API quota from request throttling.
 - Staff grant, change, immediate revocation, owner protection and blocked-account safeguards.
 - Role-scoped API access and absence of unrelated student/financial data for support and mentor roles.
 - Draft/published multilingual announcements, numeric-ID validation, search pagination, literal search and completed-only statistics.
@@ -34,7 +35,7 @@ Registration through all profile steps; course open; Python quiz and feedback; U
 
 ## Live verification boundary
 
-Live Telegram authentication/polling, both bot tokens, admin identity, actual OpenAI response and actual Stars payment/refund cannot be certified without those credentials and a test transaction. Backend payment and AI tests use controlled inputs/mocks. Do not claim live payment or AI verification from a passing `/health` check.
+Railway release 1.1 reached SUCCESS; production logs confirmed both bot identities and successful profile-photo installation. The initial OpenAI probe returned HTTP 429 (quota/rate limit), so live AI success is not certified. Telegram signed-user login and actual Stars payment/refund still require owner-side verification. Backend payment and AI tests use controlled inputs/mocks. Do not claim live payment or AI verification from a passing `/health` check.
 
 ## Scope
 

@@ -97,6 +97,7 @@ def public_user(u):
 @asynccontextmanager
 async def lifespan(app):
     init()
+    if os.getenv('RUN_BOTS','true')=='true':log.warning('Owner access configured: %s',bool(ADMINS))
     from .bots import poll
     tasks=[asyncio.create_task(poll(token,role)) for token,role in [(MAIN,'main'),(SUPPORT,'support')] if token and os.getenv('RUN_BOTS','true')=='true']
     if os.getenv('RUN_BOTS','true')=='true':

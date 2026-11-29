@@ -81,7 +81,7 @@ Avtomatik AI hech qachon o‘zini haqiqiy administrator deb ko‘rsatmaydi va pu
 
 Egasi paneldan o‘chirilmaydi va bloklanmaydi. Xodimni bloklashdan oldin uning vakolatini egasi olib tashlashi kerak. Admin qo‘shish uchun username yetarli emas.
 
-**Tizim holati** bo‘limida bot polling holati, avatar, AI test natijasi va kvotalar bor. Ishga tushganda OpenAI’ga 64 output token chegarali kichik diagnostika so‘rovi yuboriladi; bu API hisobidan foydalanadi. `/health` faqat ilova va bazaga tegishli. `ready` — haqiqiy AI javobi olingan; `quota_or_rate_limit` — API balans/limitini tekshirish kerak. Paneldagi qayta tekshirish 5 daqiqada ikki marta cheklangan.
+**Tizim holati** bo‘limida bot polling holati, avatar, AI test natijasi va kvotalar bor. Ishga tushganda OpenAI’ga 64 output token chegarali kichik diagnostika so‘rovi yuboriladi; bu API hisobidan foydalanadi. `/health` faqat ilova va bazaga tegishli. `ready` — haqiqiy AI javobi olingan; `quota_exhausted` — API kvotasi tugagan; `request_rate_limit` — so‘rovlar vaqtinchalik cheklangan; `quota_or_rate_limit` — provayder aniq kod bermagan. Paneldagi qayta tekshirish 5 daqiqada ikki marta cheklangan.
 
 E’lonlar uchala tilda to‘ldiriladi, qoralama yoki nashr holatida saqlanadi. Nashr etilgan eng so‘nggi 5 ta e’lon o‘quvchi bosh sahifasida ko‘rinadi. Telegramga ommaviy xabar yuborilmaydi. Murojaat, to‘lov, audit va loyiha ro‘yxatlarida eng so‘nggi 200 yozuv ko‘rsatiladi; o‘quvchilar qidiruvi sahifalangan. JSON hisobot to‘liq baza zaxirasi emas; parol va sessiyalar kiritilmaydi.
 
