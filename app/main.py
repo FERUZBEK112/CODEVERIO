@@ -14,6 +14,7 @@ log=logging.getLogger('codeverio')
 BASE=Path(__file__).resolve().parent.parent
 PLANS={'plus':50,'mentor':150,'center':300}
 RANK={'free':0,'plus':1,'mentor':2,'center':3}
+COMPLIMENTARY_ROLES={'owner','admin'}
 ADMINS={int(x) for x in os.getenv('ADMIN_TELEGRAM_IDS','').split(',') if x.strip().isdigit()}
 MAIN=os.getenv('BOT_TOKEN',''); SUPPORT=os.getenv('SUPPORT_BOT_TOKEN','')
 PUBLIC=os.getenv('PUBLIC_APP_URL','').rstrip('/')
@@ -33,9 +34,15 @@ def staff_role(u):
     return r[0] if r and r[0] in PERMISSIONS and r[0]!='owner' else None
 def permissions(u):return PERMISSIONS.get(staff_role(u),set())
 def admin(u):return bool(staff_role(u))
-def plan(u):
+def admin_access(u):
+    """Only verified platform owners/admins receive complimentary Center access."""
+    return staff_role(u) in COMPLIMENTARY_ROLES
+def paid_plan(u):
     with db() as c: rows=c.execute('SELECT plan FROM purchases WHERE user_id=? AND refunded=0',(u['id'],)).fetchall()
     return max([r['plan'] for r in rows]+['free'],key=lambda p:RANK.get(p,0))
+def plan(u):
+    # Resolve the current role on every request; never manufacture a purchase.
+    return 'center' if admin_access(u) else paid_plan(u)
 def current(req,registered=True):
     token=req.cookies.get('cv_session','')
     with db() as c: row=c.execute('SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.expires>?',(hashlib.sha256(token.encode()).hexdigest(),int(time.time()))).fetchone()
@@ -92,7 +99,8 @@ def get_lesson(lid):
 def access(u,l):
     if l.get('premium') and plan(u)=='free' and not admin(u): fail(403,'plus_required')
 def public_user(u):
-    return {k:u[k] for k in ['id','telegram_id','email','name','birth_year','region','goal','device','experience','language','registered']}|{'admin':admin(u),'staff_role':staff_role(u),'permissions':sorted(permissions(u)),'plan':plan(u)}
+    role=staff_role(u);purchased=paid_plan(u);complimentary=role in COMPLIMENTARY_ROLES
+    return {k:u[k] for k in ['id','telegram_id','email','name','birth_year','region','goal','device','experience','language','registered']}|{'admin':bool(role),'staff_role':role,'permissions':sorted(PERMISSIONS.get(role,set())),'plan':'center' if complimentary else purchased,'paid_plan':purchased,'admin_access':complimentary}
 
 @asynccontextmanager
 async def lifespan(app):
@@ -122,7 +130,7 @@ async def security(req,call_next):
 @app.get('/health')
 def health():
     with db() as c:c.execute('SELECT 1')
-    return {'status':'ok','version':'1.2.0','courses':len(COURSES),'lessons':len(LESSONS)}
+    return {'status':'ok','version':'1.2.1','courses':len(COURSES),'lessons':len(LESSONS)}
 @app.get('/api/config')
 def config():return {'brand':'CODEVERIO','director':'Feruzbek Mirazizovich','admin_username':'mrjvxrv','bot_username':os.getenv('BOT_USERNAME',''),'support_username':os.getenv('SUPPORT_BOT_USERNAME',''),'ai_available':any(ai_providers.public_settings(r)['configured'] for r in ['deepseek','openai']),'ai_routes':{p:ai_providers.public_settings(ai_providers.route_for(p)) for p in RANK},'payments_available':bool(MAIN),'prices':PLANS,'billing':'lifetime','courses':len(COURSES),'lessons':len(LESSONS),'teachers':TEACHERS,'ai_limits':{p:ai_providers.bounded_env('AI_LIMIT_'+p.upper(),int(n),0,500) for p,n in [('free','5'),('plus','15'),('mentor','35'),('center','50')]}}
 @app.post('/api/auth/telegram')
@@ -200,17 +208,18 @@ def progress(req:Request):
     return {'completed':[r for r in rows if r['score']>0],'submitted':[r for r in rows if r['score']==0],'xp':sum(r['score']>0 for r in rows)*20,'total':len(LESSONS)}
 
 async def ai_answer(u,role,message,lid=None):
+    p=plan(u)
     if role not in ['teacher','mentor','support']:fail(400,'invalid_role')
-    if role=='mentor' and RANK[plan(u)]<2 and not admin(u):fail(403,'mentor_required')
+    if role=='mentor' and RANK[p]<2 and not admin(u):fail(403,'mentor_required')
     if len(message.strip())<2 or len(message)>6000:fail(400,'invalid_message')
-    provider_route=ai_providers.route_for(plan(u))
+    provider_route=ai_providers.route_for(p)
     provider=ai_providers.public_settings(provider_route)
     if not provider['configured']:fail(503,'ai_not_configured')
     limit(f'ai:{u["id"]}',6)
     context={}
     if lid:
         l=get_lesson(lid);access(u,l);context={k:l[k] for k in ['title','body','code','task']}
-    day=datetime.now(timezone.utc).date().isoformat();p=plan(u);maximum=config()['ai_limits'][p]
+    day=datetime.now(timezone.utc).date().isoformat();maximum=config()['ai_limits'][p]
     with db() as c:
         c.execute('INSERT INTO usage VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET amount=amount+1',(u['id'],day))
         if c.execute('SELECT amount FROM usage WHERE user_id=? AND day=?',(u['id'],day)).fetchone()[0]>maximum:fail(429,'daily_ai_limit')

@@ -1,4 +1,4 @@
-# CODEVERIO · 1.1
+# CODEVERIO · 1.2.1
 
 **Learn. Build. Grow.** — Fera Coder uchun uch tildagi IT akademiya.
 
@@ -14,7 +14,8 @@ Direktor: **Feruzbek Mirazizovich** · Administrator: **@mrjvxrv**
 - HTML/CSS ko‘rinishi va JavaScript uchun tarmoqdan ajratilgan, 2 soniya limitli brauzer laboratoriyasi. Python va boshqa tillar o‘quvchining kompyuterida bajariladi.
 - Loyihalar portfoliosi, loyiha topshirish va administrator tekshiruvi. Tekshirilmagan loyiha XP bermaydi.
 - Tarifga qarab DeepSeek yoki OpenAI orqali Ustoz AI, AI Mentor va AI Support. Ustoz ismlari ochiq belgilangan virtual personajlar.
-- Telegram Stars orqali bir martalik tariflar. Faqat tekshirilgan `successful_payment` kirishni ochadi; takroriy update bir xil xaridni ikki marta yozmaydi.
+- Telegram Stars orqali bir martalik tariflar. Xarid faqat tekshirilgan `successful_payment` bilan tasdiqlanadi; takroriy update bir xil xaridni ikki marta yozmaydi.
+- Platforma egasi va administratorlariga barcha tarif imkoniyatlari bepul. Sayt va ikkala bot bir xil admin huquqidan foydalanadi; `/plan` joriy tarifni ko‘rsatadi.
 - Kengaytirilgan admin panel: egasi, administrator, muharrir, mentor va support rollari; raqamli Telegram ID orqali xodim qo‘shish va vakolatni olib tashlash.
 - O‘quvchi qidiruvi/filtr/sahifalash, shaxsiy natijalar, hisobni bloklash, murojaatni yopish/qayta ochish, uch tilda dars tahriri, loyihani tekshirish, to‘lovlar/refund, audit va JSON hisobot.
 - Uch tildagi e’lonlar: qoralama va nashr, o‘quvchi bosh sahifasida yangiliklar.
@@ -36,6 +37,12 @@ Bu boshlang‘ich nashr: 20 yo‘nalish to‘liq kasbiy diplom dasturi degani em
 Avtomatik obuna yoki takroriy yechish yo‘q. Doimiy kirish platforma faoliyati davomida amal qiladi. AI limitlari barcha rollar bo‘yicha birgalikda, UTC kuniga hisoblanadi. Guruh egasining tarifi a’zolarning shaxsiy pullik tarifini ochmaydi. Yuqori tarifni sotib olish to‘liq ko‘rsatilgan narxda; avtomatik chegirma yoki oldingi xarid summasini ayirish yo‘q.
 
 AI ishlashi uchun API kaliti va xizmat balansi kerak; Telegram Stars AI xizmatining hisobini avtomatik to‘ldirmaydi. Kalit bo‘lmasa, interfeys AI ulanmaganini aniq ko‘rsatadi.
+
+### Admin uchun bepul kirish
+
+`ADMIN_TELEGRAM_IDS` orqali belgilangan egalar va admin panelda `Administrator` roli berilgan hisoblar avtomatik Center imkoniyatlarini oladi: barcha darslar, AI Mentor, 1 guruh / 20 a’zo va `AI_LIMIT_CENTER` kunlik umumiy kvotasi. Provider — `OPENAI_MENTOR_MODEL`. Stars invoysi yaratilmaydi, xaridlar va daromad hisobotiga sun’iy to‘lov qo‘shilmaydi. Admin bo‘lishdan oldingi invoys ham checkout paytida qayta tekshiriladi.
+
+Bu imtiyoz platformadagi `owner` va `admin` rollari uchun; alohida guruh administratori yoki support/muharrir/mentor roli to‘liq tarif bermaydi. Admin vakolati olib tashlansa, shu sessiyaning keyingi so‘rovida hisob haqiqiy, qaytarilmagan xarid tarifiga yoki Free’ga qaytadi. Profil va natijalar saqlanadi. Saytdagi email hisobida ham imtiyoz ishlashi uchun u tegishli Telegram hisobiga ulangan bo‘lishi kerak.
 
 ## Ishga tushirish
 

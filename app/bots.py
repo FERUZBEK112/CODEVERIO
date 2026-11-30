@@ -14,9 +14,18 @@ TEXT={
 'paid':('To‘lov qabul qilindi. Doimiy tarif ochildi.','Платёж получен. Постоянный доступ открыт.','Payment received. Lifetime access unlocked.'),
 'blocked':('Hisob bloklangan. @mrjvxrv bilan bog‘laning.','Аккаунт заблокирован. Свяжитесь с @mrjvxrv.','Account blocked. Contact @mrjvxrv.'),
 'admin_denied':('Bu hisobga admin roli berilmagan. /id orqali Telegram ID raqamingizni oling va @mrjvxrv bilan bog‘laning.','У этого аккаунта нет роли администратора. Узнайте Telegram ID командой /id и обратитесь к @mrjvxrv.','This account has no admin role. Get your Telegram ID with /id and contact @mrjvxrv.'),
+'admin_access':('Admin uchun bepul: Plus, AI Mentor va O‘quv markazi imkoniyatlari ochiq. Stars to‘lovi kerak emas. Imtiyoz admin rolingiz davomida amal qiladi.','Администратору бесплатно: доступны Plus, AI Mentor и Центр. Оплата Stars не нужна. Доступ действует, пока назначена роль администратора.','Complimentary admin access: Plus, AI Mentor and Center features are included. No Stars payment is needed. Access lasts while your admin role is active.'),
+'plan':('Sizning tarifingiz','Ваш тариф','Your membership'),
+'ai_quota':('AI so‘rov / kun (barcha AI yordamchilar uchun umumiy)','AI-запросов в день (общий лимит всех AI-помощников)','AI requests per day (shared across all AI assistants)'),
 'terms':('Tariflar bir martalik: Plus 50, AI Mentor 150, Markaz 300 Stars. AI kunlik limit bilan. Xarid — platforma mavjud bo‘lgan davrda shu tarifga kirish. To‘lov yordami: /paysupport.','Разовая оплата: Plus 50, AI Mentor 150, Центр 300 Stars. Дневные лимиты AI. Доступ действует в течение работы платформы. Помощь: /paysupport.','One-time: Plus 50, AI Mentor 150, Center 300 Stars. AI has daily quotas. Access lasts for the operating lifetime of the platform. Payment help: /paysupport.'),
 }
 def tr(k,lang):return TEXT[k][['uz','ru','en'].index(lang if lang in ['uz','ru','en'] else 'en')]
+def plan_summary(u,lang):
+    p=m.plan(u)
+    return (tr('admin_access',lang) if m.admin_access(u) else tr('plan',lang)+': '+{'free':'Free','plus':'Plus','mentor':'AI Mentor','center':'Center'}[p])+'\n'+str(m.config()['ai_limits'][p])+' '+tr('ai_quota',lang)
+def welcome(u,lang,role):
+    text=tr('support' if role=='support' else 'welcome',lang)
+    return text+('\n\n'+plan_summary(u,lang) if m.admin_access(u) else '')
 async def send(token,chat,text,markup=None):
     payload={'chat_id':chat,'text':text[:4000]}
     if markup:payload['reply_markup']=markup
@@ -45,7 +54,7 @@ async def setup(token,role):
     STATUS[role].update(state='connected',username=identity.get('username'),bot_id=identity['id'])
     webhook=await m.telegram(token,'getWebhookInfo',{})
     if webhook.get('url'):await m.telegram(token,'deleteWebhook',{'drop_pending_updates':False})
-    await m.telegram(token,'setMyCommands',{'commands':[{'command':'start','description':'Choose language / Start'},{'command':'language','description':'Change language'},{'command':'id','description':'Your Telegram ID'},{'command':'admin','description':'Admin panel (staff only)'},{'command':'paysupport','description':'Payment support'},{'command':'terms','description':'Purchase terms'},{'command':'ticket','description':'Contact administrator'}]})
+    await m.telegram(token,'setMyCommands',{'commands':[{'command':'start','description':'Choose language / Start'},{'command':'language','description':'Change language'},{'command':'id','description':'Your Telegram ID'},{'command':'plan','description':'Your plan / Tarifingiz / Ваш тариф'},{'command':'admin','description':'Admin panel (staff only)'},{'command':'paysupport','description':'Payment support'},{'command':'terms','description':'Purchase terms'},{'command':'ticket','description':'Contact administrator'}]})
     if m.PUBLIC:await m.telegram(token,'setChatMenuButton',{'menu_button':{'type':'web_app','text':'CODEVERIO','web_app':{'url':m.PUBLIC+('/support?bot=support' if role=='support' else '/')}}})
     path=m.BASE/'web/brand'/('avatar-'+role+'.jpg')
     version='v1.1:'+str(identity['id'])+':'+hashlib.sha256(path.read_bytes()).hexdigest()
@@ -65,7 +74,10 @@ async def setup(token,role):
 def validate_order(oid,tid,amount,currency):
     with db() as c:
         r=c.execute('SELECT o.*,u.telegram_id,u.registered,u.blocked FROM orders o JOIN users u ON o.user_id=u.id WHERE o.id=?',(oid,)).fetchone()
-        return dict(r) if r and r['telegram_id']==tid and r['amount']==amount and currency=='XTR' and r['status']=='pending' and r['registered'] and not r['blocked'] else None
+    if not r or r['telegram_id']!=tid or r['amount']!=amount or currency!='XTR' or r['status']!='pending' or not r['registered'] or r['blocked'] or r['plan'] not in m.PLANS:return None
+    # An old invoice must not charge someone promoted to admin or already upgraded.
+    u={'id':r['user_id'],'telegram_id':r['telegram_id']}
+    return dict(r) if m.RANK[m.plan(u)]<m.RANK[r['plan']] else None
 
 def fulfill(payment,tid):
     with db() as c:
@@ -89,7 +101,7 @@ async def handle(token,role,update):
             lang=data[5:]
             with db() as c:c.execute('UPDATE users SET language=? WHERE id=?',(lang,u['id']))
             await m.telegram(token,'answerCallbackQuery',{'callback_query_id':cb['id']})
-            await send(token,cb['from']['id'],tr('support' if role=='support' else 'welcome',lang),keyboard(lang,role))
+            await send(token,cb['from']['id'],welcome(u,lang,role),keyboard(lang,role))
         return
     msg=update.get('message',{})
     if not msg.get('from') or msg.get('chat',{}).get('type')!='private':return
@@ -111,6 +123,8 @@ async def handle(token,role,update):
         await send(token,tid,f'Telegram ID: {tid}');return
     if u['blocked']:
         await send(token,tid,tr('blocked',lang));return
+    if text.split('@',1)[0].split(' ',1)[0]=='/plan':
+        await send(token,tid,plan_summary(u,lang),keyboard(lang,role));return
     if text.startswith('/terms') or text.startswith('/paysupport'):
         await send(token,tid,tr('terms',lang)+'\n@mrjvxrv\n/ticket ...');return
     if text.startswith('/ticket '):
@@ -120,14 +134,14 @@ async def handle(token,role,update):
     if text.startswith('/admin'):
         if m.admin(u):
             markup={'inline_keyboard':[[{'text':'CODEVERIO Admin','web_app':{'url':m.PUBLIC+('/support?bot=support' if role=='support' else '/')+'#admin'}}]]} if m.PUBLIC else None
-            await send(token,tid,'CODEVERIO Admin · '+m.staff_role(u),markup)
+            await send(token,tid,'CODEVERIO Admin · '+m.staff_role(u)+('\n\n'+plan_summary(u,lang) if m.admin_access(u) else ''),markup)
         else:await send(token,tid,tr('admin_denied',lang))
         return
     if role=='support' and text:
         try:answer=await m.ai_answer(u,'support',text)
         except HTTPException:answer=tr('error',lang)
         await send(token,tid,answer,keyboard(lang,role));return
-    await send(token,tid,tr('welcome',lang),keyboard(lang,role))
+    await send(token,tid,welcome(u,lang,role),keyboard(lang,role))
 async def poll(token,role):
     with db() as c:r=c.execute('SELECT value FROM settings WHERE key=?',('offset:'+role,)).fetchone()
     offset=int(r[0]) if r else 0

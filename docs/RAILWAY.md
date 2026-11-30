@@ -105,7 +105,7 @@ Railway → CODEVERIO → Variables:
 
 Kalitni chatga, GitHub fayliga yoki skrinshotga qo‘ymang. DeepSeek ham, OpenAI ham API ishlatilgani uchun o‘z hisobidan haq olishi mumkin. O‘quvchining Free tarifi provayder API bepul degani emas. OpenAI balans yoki loyiha xarajat chegarasini API dashboard’da boshqaring. Kalit uchun tegishli modellarga kirish huquqi ham kerak.
 
-Server hisobdagi haqiqiy tarifni tekshiradi. Brauzerdan yuborilgan `provider`, `model`, `plan` parametrlari provayderni almashtirmaydi. Free → DeepSeek; Plus → OpenAI Sol; Mentor / Center → OpenAI Astra. Ishlamagan provayder o‘rniga avtomatik boshqa hisobdan pul sarflanmaydi. Xato so‘rov kunlik kvotadan qaytariladi. Kalitsiz hisoblar AI ulanmaganini ko‘radi; darslar ochiq qoladi.
+Server hisobdagi haqiqiy tarifni tekshiradi. Brauzerdan yuborilgan `provider`, `model`, `plan` parametrlari provayderni almashtirmaydi. Free → DeepSeek; Plus → OpenAI Sol; Mentor / Center → OpenAI Astra. Platforma egasi va administratorida Center bepul, shu sababli ular ham Astra va `AI_LIMIT_CENTER` kvotasidan foydalanadi. Ishlamagan provayder o‘rniga avtomatik boshqa hisobdan pul sarflanmaydi. Xato so‘rov kunlik kvotadan qaytariladi. Kalitsiz hisoblar AI ulanmaganini ko‘radi; darslar ochiq qoladi.
 
 Rasmiy model hujjatlari (2026-11-30 tekshirilgan):
 - https://api-docs.deepseek.com/quick_start/pricing/

@@ -26,7 +26,9 @@ def register_routes(app, m):
                            'FROM users u WHERE '+where+' ORDER BY u.id DESC LIMIT 50 OFFSET ?',args+[(page-1)*50]).fetchall()
         items=[]
         for row in rows:
-            u=dict(row);u['staff_role']=m.staff_role(u);u['plan']=m.plan(u);items.append(u)
+            u=dict(row);u['staff_role']=m.staff_role(u);u['paid_plan']=m.paid_plan(u)
+            u['admin_access']=u['staff_role'] in m.COMPLIMENTARY_ROLES
+            u['plan']='center' if u['admin_access'] else u['paid_plan'];items.append(u)
         return {'items':items,'total':total,'page':page,'page_size':50}
 
     def staff_list():
@@ -175,7 +177,7 @@ def register_routes(app, m):
         m.require_admin(req,'system')
         from .bots import STATUS
         from .diagnostics import AI_STATUS, PROVIDER_STATUS
-        return {'version':'1.2.0','owner_configured':bool(m.ADMINS),'bots':STATUS,'ai':AI_STATUS,'providers':{r:{**m.ai_providers.public_settings(r),**status} for r,status in PROVIDER_STATUS.items()},
+        return {'version':'1.2.1','owner_configured':bool(m.ADMINS),'bots':STATUS,'ai':AI_STATUS,'providers':{r:{**m.ai_providers.public_settings(r),**status} for r,status in PROVIDER_STATUS.items()},
                 'ai_configured':bool(os.getenv('OPENAI_API_KEY')),'ai_model':os.getenv('OPENAI_MODEL','gpt-6.2-sol'),
                 'ai_limits':m.config()['ai_limits'],'courses':len(m.COURSES),'lessons':len(m.LESSONS),
                 'avatars':{'main':'/assets/brand/avatar-main.jpg','support':'/assets/brand/avatar-support.jpg'}}

@@ -1,6 +1,21 @@
-# Verification — 1.2.0
+# Verification — 1.2.1
 
-## Automated checks
+## Complimentary administrator access
+
+68 Python integration tests and 4 Node pricing-render tests pass. In addition to the 1.2 suite, this release verifies:
+
+- Owner and platform administrator get Center capabilities without purchases, invoices or revenue entries.
+- No complimentary membership for a group admin or other staff roles; user-supplied profile flags and usernames cannot grant it.
+- Promotion, role changes and revocation take effect in existing sessions; paid/refunded purchases retain their original meaning.
+- A stale Stars invoice cannot charge an administrator; a successful payment already in flight is still recorded idempotently.
+- Ordinary users retain the exact 50/150/300 Stars prices.
+- Site and support bot share the Center AI provider route and daily quota; registration and blocked-account guards still apply.
+- Both bots show `/plan` and the admin welcome notice in Uzbek, Russian and English.
+- Pricing UI has no purchase buttons for administrators, and displays the normal upgrades for other accounts.
+
+Run the Python and JavaScript syntax checks below plus `node --test tests/test_pricing_ui.mjs`. This release used isolated tests; the browser QA described below belongs to the 1.2 design release. No live Stars purchase or refund was made.
+
+## 1.2 baseline checks
 
 Run with Python 3.12 and the pinned production dependencies:
 
@@ -11,7 +26,7 @@ node --check web/admin.js
 node --check web/workspace.js
 ```
 
-56 automated tests pass. The suite retains the 1.1 authentication, registration, numeric Telegram ownership, role enforcement, signed Telegram authentication, payment idempotency and amount/currency checks, private notes, projects, refunds, admin content, announcements, bot fallback and diagnostic checks.
+The 56-test baseline retains the 1.1 authentication, registration, numeric Telegram ownership, role enforcement, signed Telegram authentication, payment idempotency and amount/currency checks, private notes, projects, refunds, admin content, announcements, bot fallback and diagnostic checks.
 
 New coverage:
 - Group roles scoped to one group; immediate revocation and protected ownership.

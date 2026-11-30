@@ -18,3 +18,4 @@ jobs:
       - run: node --check web/app.js
       - run: node --check web/admin.js
       - run: node --check web/workspace.js
+      - run: node --test tests/test_pricing_ui.mjs

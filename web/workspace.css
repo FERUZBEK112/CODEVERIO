@@ -14,3 +14,9 @@ body{font-size:16px}h1{font-size:clamp(28px,2.6vw,40px);letter-spacing:-1.2px;li
 
 .nav-scrim{display:none}
 @media(max-width:760px){.group-detail-hero{display:grid;grid-template-columns:50px minmax(0,1fr);align-items:start}.group-detail-hero>div:nth-child(2){min-width:0}.group-detail-hero>.badge{grid-column:2;margin-left:0;justify-self:start}.workspace-tabs{scrollbar-width:none}.workspace-tabs::-webkit-scrollbar{display:none}.sidebar.open+.nav-scrim{display:block;position:fixed;inset:0;background:#071a2b80;z-index:40}.global-search-button>.ico{display:inline-flex}}
+
+/* Complimentary platform administrator access */
+.admin-access-notice{display:flex;align-items:flex-start;gap:18px;padding:24px;margin-bottom:24px;background:var(--panel);border:1px solid var(--green);border-radius:var(--radius)}
+.admin-access-icon{display:grid;place-items:center;flex:0 0 44px;height:44px;background:var(--panel2);color:var(--accent);border-radius:14px}
+.admin-access-notice h2{font-size:20px;margin:0 0 8px}.admin-access-notice p{margin:0 0 12px;color:var(--muted);line-height:1.6}.admin-access-notice small{display:block;color:var(--accent);line-height:1.6}
+@media(max-width:560px){.admin-access-notice{gap:12px;padding:18px}.admin-access-icon{flex-basis:32px;height:36px}.admin-access-notice h2{font-size:17px}}
