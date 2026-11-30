@@ -13,7 +13,7 @@ Direktor: **Feruzbek Mirazizovich** · Administrator: **@mrjvxrv**
 - Matn, kod namunasi, SVG tushuntirish, test, qaydlar, saqlangan darslar va qoralamalar.
 - HTML/CSS ko‘rinishi va JavaScript uchun tarmoqdan ajratilgan, 2 soniya limitli brauzer laboratoriyasi. Python va boshqa tillar o‘quvchining kompyuterida bajariladi.
 - Loyihalar portfoliosi, loyiha topshirish va administrator tekshiruvi. Tekshirilmagan loyiha XP bermaydi.
-- OpenAI orqali Ustoz AI, AI Mentor va AI Support. Ustoz ismlari ochiq belgilangan virtual personajlar.
+- Tarifga qarab DeepSeek yoki OpenAI orqali Ustoz AI, AI Mentor va AI Support. Ustoz ismlari ochiq belgilangan virtual personajlar.
 - Telegram Stars orqali bir martalik tariflar. Faqat tekshirilgan `successful_payment` kirishni ochadi; takroriy update bir xil xaridni ikki marta yozmaydi.
 - Kengaytirilgan admin panel: egasi, administrator, muharrir, mentor va support rollari; raqamli Telegram ID orqali xodim qo‘shish va vakolatni olib tashlash.
 - O‘quvchi qidiruvi/filtr/sahifalash, shaxsiy natijalar, hisobni bloklash, murojaatni yopish/qayta ochish, uch tilda dars tahriri, loyihani tekshirish, to‘lovlar/refund, audit va JSON hisobot.
@@ -76,3 +76,18 @@ Parollar scrypt orqali, sessiyalar esa xesh ko‘rinishida saqlanadi. Admin huqu
 SQLite bir xizmat uchun mo‘ljallangan. Ko‘p replica yoki katta parallel yuklama uchun PostgreSQL va navbat tizimiga ko‘chirish kerak. Yuklama testi o‘tkazilmagan. Railway volume backup’ini yoqing; admin JSON hisoboti to‘liq baza backup’i emas.
 
 Administrator foydalanuvchi ma’lumotini tuzatish/o‘chirish va parol tiklash murojaatlarini shaxsini tekshirib ko‘rib chiqadi. Avtomatik email tasdiqlash/reset xizmati bu nashrda yo‘q. Sirlarni GitHubga yozmang; Railway Variables’dan foydalaning.
+
+
+## 1.2 — yangi o‘quv makoni
+
+- Telefon va kompyuter uchun yangilangan och/ to‘q dizayn, katta kurs kartalari va qulay navigatsiya.
+- Shaxsiy yo‘nalish, 7 kunlik maqsad, haqiqiy dars natijalaridan faoliyat/streak va bajariladigan vazifalar.
+- Kurs va dars bo‘yicha tezkor qidiruv (`Ctrl/Cmd+K`), to‘rtta tartibli o‘quv yo‘li.
+- AI’da DeepSeek / OpenAI ko‘rsatkichi, kunlik qoldiq, dars va foydalanuvchi bo‘yicha ajratilgan suhbatlar, tarixni o‘chirish, xavfsiz kod formatlash.
+- Guruh egasi, admini, mentori va o‘quvchisi uchun alohida huquqlar. A’zolarni qidirish, rol berish va guruhdan chiqarish.
+- Guruh jadvali, tavsifi, e’lonlari, topshiriqlari va a’zolarning natijalari; taklif havolasi, kodni almashtirish/yopish, arxivlash va tiklash.
+- Uchta AI yo‘nalishining alohida diagnostikasi va sozlanadigan model/so‘rov chegaralari.
+
+Narxlar va 20 yo‘nalishdagi 80 o‘quv birligi o‘zgarmagan; bu chiqarishda asosiy e’tibor interfeys, guruh boshqaruvi va AI ulanishiga qaratilgan. Shaxsiy reja va suhbatlar foydalanuvchining o‘ziga tegishli.
+
+Yangi modullar: `app/ai_providers.py`, `app/groups.py`, `app/workspace.py`, `web/workspace.js`, `web/workspace.css`. SQLite o‘zgarishlari qayta bajariladigan `ALTER TABLE` migratsiyalari bilan qo‘shiladi, mavjud hisoblar saqlanadi.

@@ -1,42 +1,40 @@
-# Verification — 1.1.0
+# Verification — 1.2.0
 
-## Automated
+## Automated checks
 
-`python -m unittest discover -s tests -v`
+Run with Python 3.12 and the pinned production dependencies:
 
-37 integration/security tests cover:
+```
+python -m unittest discover -s tests -v
+node --check web/app.js
+node --check web/admin.js
+node --check web/workspace.js
+```
 
-- Required registration, login/logout, password checks and private lesson gating.
-- Signed Telegram initData and numeric-ID administrator access.
-- Answer privacy, correct/incorrect answers, boolean rejection, XP idempotency.
-- Free projects versus paid advanced modules.
-- Stars identity, amount/currency matching and duplicate successful-payment processing.
-- Cross-user note/ticket isolation; persistent bookmarks and code drafts.
-- Project submission, administrator feedback, XP only after approval, resubmission reset.
-- One-time Telegram account linking and prevention of replacing registered identities.
-- AI-unconfigured response, API request without profile name/birth year (mock provider).
-- Group isolation and cross-origin mutation rejection.
-- Trilingual curriculum consistency for all 80 units.
-- Administrator lesson edits without exposing quiz answers to learners.
+56 automated tests pass. The suite retains the 1.1 authentication, registration, numeric Telegram ownership, role enforcement, signed Telegram authentication, payment idempotency and amount/currency checks, private notes, projects, refunds, admin content, announcements, bot fallback and diagnostic checks.
 
-`node --check web/app.js` and `node --check web/admin.js` validates browser JavaScript syntax.
+New coverage:
+- Group roles scoped to one group; immediate revocation and protected ownership.
+- No role grants to outsiders; students cannot view other students’ results or invitations.
+- Mentor coursework permissions; paid lesson access remains per account.
+- Rotated/paused invitations, idempotent join at capacity, archive/restore without deletion.
+- Assignment validation, duplicate protection and actual quiz results.
+- Group announcements, leave/removal and cross-group authorization.
+- Private personal tasks, validated dates and preferences; real completions only in study activity.
+- Server-selected Free/Plus/Mentor/Center AI routes; client-supplied routing ignored.
+- No expensive fallback, failed-request quota restoration, daily quota enforcement.
+- Private chat history scoped to lesson and provider; clearing history does not reset quotas.
+- No profile identity or API keys in provider prompts/public endpoints.
+- Provider-specific payloads, bounded configuration and repeated schema migrations.
 
-- AI diagnostic classification separates exhausted API quota from request throttling.
-- Staff grant, change, immediate revocation, owner protection and blocked-account safeguards.
-- Role-scoped API access and absence of unrelated student/financial data for support and mentor roles.
-- Draft/published multilingual announcements, numeric-ID validation, search pagination, literal search and completed-only statistics.
-- Ticket close/reopen auditing, explicit denied `/admin` reply and image-upload fallback.
+## Browser QA
 
-## Browser checks
+An isolated `/tmp` database and temporary QA entrypoints were used outside the repository. No production accounts, payments, messages, purchases or administrator roles were changed by QA.
 
-Registration through all profile steps; course open; Python quiz and feedback; UZ/RU/EN switching; saved note retained across language switch; independent project submission form; JavaScript output (1 then 2); infinite loop stopped at the two-second limit. Synthetic development account only.
+Verified in the cloud browser: new registration/language screen, desktop light/dark dashboards, personal planner, task creation, Russian/English language switching, course/lesson search and navigation, lesson-aware AI dialog, owner group details, role update to group admin, member table, assignments and admin provider diagnostics. Phone-sized QA uses the actual application in a 390px iframe; this exercises responsive media queries without modifying production code.
 
-1.1 browser checks: owner dashboard, add support staff, three-language announcement creation and student visibility, reply and close ticket, system status, UZ/RU/EN admin switch. Tested against an isolated local fixture database; no production learner records or permissions were changed.
+## External services
 
-## Live verification boundary
+API payload and billing/permission failure tests use mocks. A passing health check is not a certification of a live AI response or Stars transaction. New DeepSeek key and a funded/authorized OpenAI key must be supplied in Railway Variables. The admin system page and startup probes report each real provider response separately. No real Stars charge or refund was initiated during this release.
 
-Railway release 1.1 reached SUCCESS; production logs confirmed both bot identities and successful profile-photo installation. The initial OpenAI probe returned HTTP 429 (quota/rate limit), so live AI success is not certified. Telegram signed-user login and actual Stars payment/refund still require owner-side verification. Backend payment and AI tests use controlled inputs/mocks. Do not claim live payment or AI verification from a passing `/health` check.
-
-## Scope
-
-20 introductory tracks, 60 free learning units (including practice/project tasks), 20 additional paid lessons. This is a starting curriculum, not a complete professional degree or a promise to replace every offline course. Server-side arbitrary code execution and video courses are not included. No load/stress test or independent security audit has been performed.
+Production retains one worker, one replica and persistent SQLite volume. Stop the local QA preview and restore `scripts/dev.mjs` before committing. Never publish QA entrypoints or a test database.

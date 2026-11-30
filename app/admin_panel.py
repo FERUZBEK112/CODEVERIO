@@ -174,16 +174,17 @@ def register_routes(app, m):
     def system_status(req:Request):
         m.require_admin(req,'system')
         from .bots import STATUS
-        from .diagnostics import AI_STATUS
-        return {'version':'1.1.0','owner_configured':bool(m.ADMINS),'bots':STATUS,'ai':AI_STATUS,
-                'ai_configured':bool(os.getenv('OPENAI_API_KEY')),'ai_model':os.getenv('OPENAI_MODEL','gpt-4.1-mini'),
+        from .diagnostics import AI_STATUS, PROVIDER_STATUS
+        return {'version':'1.2.0','owner_configured':bool(m.ADMINS),'bots':STATUS,'ai':AI_STATUS,'providers':{r:{**m.ai_providers.public_settings(r),**status} for r,status in PROVIDER_STATUS.items()},
+                'ai_configured':bool(os.getenv('OPENAI_API_KEY')),'ai_model':os.getenv('OPENAI_MODEL','gpt-6.2-sol'),
                 'ai_limits':m.config()['ai_limits'],'courses':len(m.COURSES),'lessons':len(m.LESSONS),
                 'avatars':{'main':'/assets/brand/avatar-main.jpg','support':'/assets/brand/avatar-support.jpg'}}
 
     @app.post('/api/admin/system/check-ai')
     async def check_ai(req:Request):
         actor=m.require_admin(req,'system');m.limit('ai-diagnostic',2,300)
-        from .diagnostics import check_ai_connection
-        result=await check_ai_connection()
+        from .diagnostics import check_all_connections
+        providers=await check_all_connections()
+        result={'state':'ready' if all(x['state']=='ready' for x in providers.values()) else 'check_providers','providers':providers}
         with db() as c:audit(c,actor,'ai_connection_check',result['state'])
         return result

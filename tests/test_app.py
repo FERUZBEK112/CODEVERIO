@@ -103,16 +103,16 @@ class CodeverioTests(unittest.TestCase):
         self.assertEqual(r.status_code,200);self.assertFalse(r.json()['reviewed'])
     def test_ai_missing_configuration_is_explicit(self):
         self.register()
-        with patch.dict(os.environ,{'OPENAI_API_KEY':''}):
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'','DEEPSEEK_API_KEY':''}):
             r=self.client.post('/api/ai',json={'role':'teacher','message':'Explain lists'})
         self.assertEqual(r.status_code,503);self.assertEqual(r.json()['detail'],'ai_not_configured')
     def test_ai_does_not_send_identity(self):
-        self.register();response=httpx_response={'output':[{'content':[{'type':'output_text','text':'Try a list.'}]}]}
+        self.register();response={'choices':[{'message':{'content':'Try a list.'}}]}
         class R:
             def raise_for_status(self):pass
             def json(self):return response
         fake=AsyncMock();fake.__aenter__.return_value=fake;fake.post.return_value=R()
-        with patch.dict(os.environ,{'OPENAI_API_KEY':'test-key'}),patch('httpx.AsyncClient',return_value=fake):
+        with patch.dict(os.environ,{'DEEPSEEK_API_KEY':'test-key'}),patch('httpx.AsyncClient',return_value=fake):
             r=self.client.post('/api/ai',json={'role':'teacher','message':'Explain lists','lesson_id':'python-1'})
             self.assertEqual(r.status_code,200)
             sent=json.dumps(fake.post.call_args.kwargs['json']);self.assertNotIn('Test Student Name',sent);self.assertNotIn('2009',sent)

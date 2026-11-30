@@ -47,3 +47,23 @@ CREATE TABLE IF NOT EXISTS announcements(id INTEGER PRIMARY KEY,title TEXT NOT N
             c.execute("ALTER TABLE users ADD COLUMN experience TEXT DEFAULT 'beginner'")
         if 'feedback' not in {r[1] for r in c.execute('PRAGMA table_info(submissions)')}:
             c.execute("ALTER TABLE submissions ADD COLUMN feedback TEXT DEFAULT ''")
+
+        migrations = {
+            'chats': {'provider': "TEXT DEFAULT 'openai'", 'model': "TEXT DEFAULT ''", 'lesson_id': "TEXT DEFAULT ''"},
+            'groups': {'description': "TEXT DEFAULT ''", 'schedule': "TEXT DEFAULT ''", 'archived': 'INTEGER DEFAULT 0', 'invite_enabled': 'INTEGER DEFAULT 1'},
+            'members': {'role': "TEXT DEFAULT 'student'"},
+            'assignments': {'title': "TEXT DEFAULT ''", 'description': "TEXT DEFAULT ''", 'created': "TEXT DEFAULT ''"},
+        }
+        for table, columns in migrations.items():
+            existing = {r[1] for r in c.execute(f'PRAGMA table_info({table})')}
+            for column, spec in columns.items():
+                if column not in existing:
+                    c.execute(f'ALTER TABLE {table} ADD COLUMN {column} {spec}')
+        c.executescript("""
+CREATE TABLE IF NOT EXISTS group_posts(id INTEGER PRIMARY KEY,group_id INTEGER REFERENCES groups(id),author INTEGER REFERENCES users(id),title TEXT NOT NULL,body TEXT NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS study_preferences(user_id INTEGER PRIMARY KEY REFERENCES users(id),course_id TEXT DEFAULT '',weekly_goal INTEGER DEFAULT 3);
+CREATE TABLE IF NOT EXISTS study_tasks(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users(id),title TEXT NOT NULL,due TEXT DEFAULT '',done INTEGER DEFAULT 0,created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS chats_thread ON chats(user_id,role,lesson_id,provider,id);
+CREATE INDEX IF NOT EXISTS group_assignments ON assignments(group_id);
+CREATE INDEX IF NOT EXISTS user_study_tasks ON study_tasks(user_id);
+""")
